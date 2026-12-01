@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocalFile Tools ― ファイルを送らないPDF・画像ツール（試作版）</title>
+<meta name="description" content="ファイルをサーバーに送らず、ブラウザの中だけでPDF・画像を加工するツール集（試作版）">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>LocalFile Tools <span class="badge">試作版</span></h1>
+  <p class="lead">ファイルは<strong>どこにも送信されません</strong>。すべての処理はあなたのブラウザの中で完結します。登録不要・無料。</p>
+  <p class="note">試作版のため、大きなファイルでは動作が重くなることがあります。推奨は1ファイル50MBまでです。</p>
+</header>
+
+<nav id="tool-list" aria-label="ツール一覧"></nav>
+
+<main id="panels"></main>
+
+<footer>
+  <p>処理に使うライブラリ: pdf-lib / PDF.js（いずれもブラウザ内で動作）。このページ自体がファイルを受け取るサーバーを持ちません。</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
