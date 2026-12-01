@@ -21,6 +21,31 @@ function setStatus(el, msg, isError = false) {
   el.textContent = msg;
   el.classList.toggle('error', isError);
 }
+function beginRun(u) {
+  u.run.disabled = true;
+  u.run.textContent = '実行中…';
+  u.run.classList.add('running');
+  u.run.classList.remove('done');
+  setStatus(u.status, '実行中…');
+}
+function completeRun(u, detail = '') {
+  u.run.disabled = false;
+  u.run.textContent = '実行完了';
+  u.run.classList.remove('running');
+  u.run.classList.add('done');
+  setStatus(u.status, detail ? `実行完了：${detail}` : '実行完了');
+}
+function failRun(u, msg) {
+  u.run.disabled = false;
+  u.run.textContent = '実行';
+  u.run.classList.remove('running', 'done');
+  setStatus(u.status, msg || '処理に失敗しました。', true);
+}
+function resetRun(u) {
+  if (!u.run) return;
+  u.run.textContent = '実行';
+  u.run.classList.remove('running', 'done');
+}
 function formatSize(bytes) {
   if (!Number.isFinite(bytes)) return '';
   if (bytes >= 1024 * 1024) {
@@ -38,6 +63,7 @@ function showLoading(u, name = '') {
 }
 function showLoaded(u, entries) {
   // entries: [{ file, pages? }] — 端末内だけで表示し、外部送信はしない
+  resetRun(u);
   if (!u.feedback) return;
   const list = (Array.isArray(entries) ? entries : [entries]).filter(Boolean);
   u.feedback.hidden = false;
@@ -158,7 +184,7 @@ function buildImageTool(sec) {
   dropZone(u.drop, u.input, onFiles);
   u.run.addEventListener('click', async () => {
     try {
-      setStatus(u.status, '処理中…'); u.out.innerHTML = '';
+      beginRun(u); u.out.innerHTML = '';
       const bmp = await createImageBitmap(file);
       const maxW = parseInt($('#w', sec).value, 10);
       const scale = maxW && bmp.width > maxW ? maxW / bmp.width : 1;
@@ -171,12 +197,12 @@ function buildImageTool(sec) {
       const fmt = $('#fmt', sec).value, q = parseInt($('#q', sec).value, 10) / 100;
       const ext = fmt === 'image/png' ? 'png' : fmt === 'image/webp' ? 'webp' : 'jpg';
       canvas.toBlob(blob => {
-        if (!blob) { setStatus(u.status, '変換に失敗しました。対応していない形式の可能性があります。', true); return; }
-        setStatus(u.status, `完了: ${(file.size/1024).toFixed(0)} KB → ${(blob.size/1024).toFixed(0)} KB`);
+        if (!blob) { failRun(u, '変換に失敗しました。対応していない形式の可能性があります。'); return; }
+        completeRun(u, `${(file.size/1024).toFixed(0)} KB → ${(blob.size/1024).toFixed(0)} KB`);
         mountDownload(u.out, blob, file.name.replace(/\.[^.]+$/, '') + '.' + ext);
         canvas.width = 0; canvas.height = 0;
       }, fmt, q);
-    } catch (e) { setStatus(u.status, e.message || '処理に失敗しました。', true); }
+    } catch (e) { failRun(u, e.message || '処理に失敗しました。'); }
   });
 }
 
@@ -221,8 +247,8 @@ function buildPageOps(sec) {
   u.run.addEventListener('click', async () => {
     try {
       const sel = $$('.thumbs input:checked', sec).map(x => parseInt(x.value, 10)).sort((a, b) => a - b);
-      if (!sel.length) { setStatus(u.status, 'ページが選択されていません。', true); return; }
-      setStatus(u.status, '処理中…'); u.out.innerHTML = '';
+      if (!sel.length) { failRun(u, 'ページが選択されていません。'); return; }
+      beginRun(u); u.out.innerHTML = '';
       const src = await readPdf(file);
       const op = $('#op', sec).value;
       const base = file.name.replace(/\.pdf$/i, '');
@@ -245,8 +271,8 @@ function buildPageOps(sec) {
         }
         mountDownload(u.out, new Blob([await out.save()], { type: 'application/pdf' }), `${base}_${op}.pdf`);
       }
-      setStatus(u.status, '完了しました。');
-    } catch (e) { setStatus(u.status, e.message || '処理に失敗しました。', true); }
+      completeRun(u);
+    } catch (e) { failRun(u, e.message || '処理に失敗しました。'); }
   });
 }
 
@@ -284,15 +310,15 @@ function buildMerge(sec) {
   });
   u.run.addEventListener('click', async () => {
     try {
-      setStatus(u.status, '処理中…'); u.out.innerHTML = '';
+      beginRun(u); u.out.innerHTML = '';
       const out = await PDFDocument.create();
       for (const f of files()) {
         const src = await readPdf(f);
         (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
       }
       mountDownload(u.out, new Blob([await out.save()], { type: 'application/pdf' }), 'merged.pdf');
-      setStatus(u.status, `完了しました（全${out.getPageCount()}ページ）。`);
-    } catch (e) { setStatus(u.status, e.message || '処理に失敗しました。', true); }
+      completeRun(u, `全${out.getPageCount()}ページ`);
+    } catch (e) { failRun(u, e.message || '処理に失敗しました。'); }
   });
 }
 
@@ -311,7 +337,7 @@ function buildImg2Pdf(sec) {
   });
   u.run.addEventListener('click', async () => {
     try {
-      setStatus(u.status, '処理中…'); u.out.innerHTML = '';
+      beginRun(u); u.out.innerHTML = '';
       const out = await PDFDocument.create();
       for (const f of files) {
         const bmp = await createImageBitmap(f);
@@ -323,8 +349,8 @@ function buildImg2Pdf(sec) {
         canvas.width = 0; canvas.height = 0;
       }
       mountDownload(u.out, new Blob([await out.save()], { type: 'application/pdf' }), 'images.pdf');
-      setStatus(u.status, '完了しました。');
-    } catch (e) { setStatus(u.status, '処理に失敗しました。対応していない画像形式の可能性があります。', true); }
+      completeRun(u);
+    } catch (e) { failRun(u, '処理に失敗しました。対応していない画像形式の可能性があります。'); }
   });
 }
 
@@ -344,7 +370,7 @@ function buildPdf2Img(sec) {
   });
   u.run.addEventListener('click', async () => {
     try {
-      setStatus(u.status, '処理中…'); u.out.innerHTML = '';
+      beginRun(u); u.out.innerHTML = '';
       const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
       const fmt = $('#fmt', sec).value, ext = fmt === 'image/png' ? 'png' : 'jpg';
       const scale = parseFloat($('#scale', sec).value) || 2;
@@ -358,11 +384,11 @@ function buildPdf2Img(sec) {
         const blob = await new Promise(r => canvas.toBlob(r, fmt, 0.9));
         mountDownload(u.out, blob, `${base}_p${p}.${ext}`);
         canvas.width = 0; canvas.height = 0; page.cleanup();
-        setStatus(u.status, `${p}/${pdf.numPages} ページ変換済み…`);
+        setStatus(u.status, `実行中…（${p}/${pdf.numPages} ページ変換済み）`);
       }
       await pdf.destroy();
-      setStatus(u.status, '完了しました。');
-    } catch (e) { setStatus(u.status, '処理に失敗しました。暗号化PDFは未対応です。', true); }
+      completeRun(u);
+    } catch (e) { failRun(u, '処理に失敗しました。暗号化PDFは未対応です。'); }
   });
 }
 
@@ -379,7 +405,7 @@ function buildPageNum(sec) {
   });
   u.run.addEventListener('click', async () => {
     try {
-      setStatus(u.status, '処理中…'); u.out.innerHTML = '';
+      beginRun(u); u.out.innerHTML = '';
       const doc = await readPdf(file);
       const font = await doc.embedFont(StandardFonts.Helvetica);
       const pages = doc.getPages(), total = pages.length;
@@ -389,8 +415,8 @@ function buildPageNum(sec) {
         page.drawText(text, { x: width - 24 - font.widthOfTextAtSize(text, 10), y: 16, size: 10, font, color: rgb(0.3, 0.3, 0.3) });
       });
       mountDownload(u.out, new Blob([await doc.save()], { type: 'application/pdf' }), file.name.replace(/\.pdf$/i, '') + '_numbered.pdf');
-      setStatus(u.status, '完了しました。');
-    } catch (e) { setStatus(u.status, e.message || '処理に失敗しました。', true); }
+      completeRun(u);
+    } catch (e) { failRun(u, e.message || '処理に失敗しました。'); }
   });
 }
 
@@ -407,7 +433,7 @@ function buildPdf2Text(sec) {
   });
   u.run.addEventListener('click', async () => {
     try {
-      setStatus(u.status, '処理中…'); u.out.innerHTML = '';
+      beginRun(u); u.out.innerHTML = '';
       const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
       let text = '';
       for (let p = 1; p <= pdf.numPages; p++) {
@@ -418,10 +444,10 @@ function buildPdf2Text(sec) {
       }
       await pdf.destroy();
       if (!text.trim() || pdf.numPages && !text.replace(/--- \d+ページ目 ---/g, '').trim()) {
-        setStatus(u.status, 'テキストが抽出できませんでした。スキャン画像のみのPDFの可能性があります。', true); return;
+        failRun(u, 'テキストが抽出できませんでした。スキャン画像のみのPDFの可能性があります。'); return;
       }
       mountDownload(u.out, new Blob([text], { type: 'text/plain;charset=utf-8' }), file.name.replace(/\.pdf$/i, '') + '.txt');
-      setStatus(u.status, '完了しました。');
-    } catch (e) { setStatus(u.status, '処理に失敗しました。暗号化PDFは未対応です。', true); }
+      completeRun(u);
+    } catch (e) { failRun(u, '処理に失敗しました。暗号化PDFは未対応です。'); }
   });
 }
