@@ -360,7 +360,7 @@ function buildPdf2Img(sec) {
   u.input.accept = 'application/pdf';
   u.extra.innerHTML = `<div class="row">
     <label>形式 <select id="fmt"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></label>
-    <label>拡大率 <input id="scale" type="number" step="0.5" min="1" max="4" value="2" style="width:70px">倍</label></div>`;
+    <label>拡大率 <input id="scale" type="number" step="0.5" min="1" max="4" value="1" style="width:70px">倍</label></div>`;
   let file = null;
   dropZone(u.drop, u.input, async fs => {
     file = fs[0] || null; if (!file) return;
