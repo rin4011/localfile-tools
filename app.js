@@ -373,7 +373,7 @@ function buildPdf2Img(sec) {
       beginRun(u); u.out.innerHTML = '';
       const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
       const fmt = $('#fmt', sec).value, ext = fmt === 'image/png' ? 'png' : 'jpg';
-      const scale = parseFloat($('#scale', sec).value) || 2;
+      const scale = parseFloat($('#scale', sec).value) || 1;
       const base = file.name.replace(/\.pdf$/i, '');
       for (let p = 1; p <= pdf.numPages; p++) {
         const page = await pdf.getPage(p);
