@@ -21,6 +21,54 @@ function setStatus(el, msg, isError = false) {
   el.textContent = msg;
   el.classList.toggle('error', isError);
 }
+function formatSize(bytes) {
+  if (!Number.isFinite(bytes)) return '';
+  if (bytes >= 1024 * 1024) {
+    const mb = bytes / (1024 * 1024);
+    return `${parseFloat(mb.toFixed(2))} MB`;
+  }
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
+function showLoading(u, name = '') {
+  if (!u.feedback) return;
+  u.feedback.hidden = false;
+  u.feedback.className = 'load-feedback loading';
+  u.feedback.textContent = name ? `読み込み中…：${name}` : '読み込み中…';
+}
+function showLoaded(u, entries) {
+  // entries: [{ file, pages? }] — 端末内だけで表示し、外部送信はしない
+  if (!u.feedback) return;
+  const list = (Array.isArray(entries) ? entries : [entries]).filter(Boolean);
+  u.feedback.hidden = false;
+  u.feedback.className = 'load-feedback success';
+  u.feedback.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'load-feedback-head';
+  head.textContent = list.length > 1 ? `✓ 読み込み済み（${list.length}件）` : '✓ 読み込み済み';
+  u.feedback.appendChild(head);
+  const ul = document.createElement('ul');
+  ul.className = 'load-feedback-list';
+  for (const e of list) {
+    const f = e.file || e;
+    const li = document.createElement('li');
+    const detail = [`${formatSize(f.size)}`];
+    if (e.pages != null) detail.push(`全${e.pages}ページ`);
+    li.textContent = `${f.name}（${detail.join('・')}）`;
+    ul.appendChild(li);
+  }
+  u.feedback.appendChild(ul);
+}
+function showLoadError(u, msg) {
+  if (!u.feedback) return;
+  u.feedback.hidden = false;
+  u.feedback.className = 'load-feedback load-error';
+  u.feedback.textContent = `✕ 読み込み失敗：${msg}`;
+}
+async function getPdfPageCount(file) {
+  const doc = await readPdf(file);
+  return doc.getPageCount();
+}
 async function readPdf(file) {
   const buf = await file.arrayBuffer();
   try {
@@ -41,11 +89,13 @@ function parseRanges(text, max) {
   return [...out].sort((x, y) => x - y);
 }
 function dropZone(el, input, onFiles) {
+  let dragDepth = 0;
   el.addEventListener('click', () => input.click());
+  el.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; el.classList.add('over'); });
   el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('over'); });
-  el.addEventListener('dragleave', () => el.classList.remove('over'));
-  el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('over'); onFiles([...e.dataTransfer.files]); });
-  input.addEventListener('change', () => onFiles([...input.files]));
+  el.addEventListener('dragleave', e => { e.preventDefault(); dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) el.classList.remove('over'); });
+  el.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; el.classList.remove('over'); onFiles([...e.dataTransfer.files]); });
+  input.addEventListener('change', () => { onFiles([...input.files]); input.value = ''; });
 }
 
 const TOOLS = [
@@ -79,12 +129,13 @@ function shell(sec, retention) {
   sec.innerHTML = `<p class="retention">${retention}</p>
     <div class="drop" tabindex="0">ここにファイルをドロップ、またはクリックして選択</div>
     <input type="file" hidden>
+    <div class="load-feedback" role="status" aria-live="polite" hidden></div>
     <div class="filelist"></div>
     <div class="extra"></div>
     <div class="row"><button class="run" disabled>実行</button></div>
     <p class="status" role="status"></p>
     <div class="out"></div>`;
-  return { drop: $('.drop', sec), input: $('input[type=file]', sec), list: $('.filelist', sec), extra: $('.extra', sec), run: $('.run', sec), status: $('.status', sec), out: $('.out', sec) };
+  return { drop: $('.drop', sec), input: $('input[type=file]', sec), feedback: $('.load-feedback', sec), list: $('.filelist', sec), extra: $('.extra', sec), run: $('.run', sec), status: $('.status', sec), out: $('.out', sec) };
 }
 
 /* ---------- 1. 画像加工 ---------- */
@@ -96,7 +147,14 @@ function buildImageTool(sec) {
     <label>品質（JPG/WebP） <input id="q" type="number" min="10" max="100" value="80" style="width:70px">%</label>
     <label>最大幅px（空欄=そのまま） <input id="w" type="number" min="1" placeholder="例: 1600" style="width:100px"></label></div>`;
   let file = null;
-  const onFiles = fs => { file = fs[0]; if (file) { u.list.textContent = `${file.name}（${(file.size/1024).toFixed(0)} KB）`; u.run.disabled = false; } };
+  const onFiles = fs => {
+    file = fs[0] || null;
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { showLoadError(u, `${file.name} は画像ファイルではありません。`); setStatus(u.status, '画像ファイルを選んでください。', true); u.run.disabled = true; file = null; return; }
+    showLoaded(u, [{ file }]);
+    setStatus(u.status, 'ファイルが読み込めました。実行できます。');
+    u.run.disabled = false;
+  };
   dropZone(u.drop, u.input, onFiles);
   u.run.addEventListener('click', async () => {
     try {
@@ -137,10 +195,12 @@ function buildPageOps(sec) {
   let file = null, pageCount = 0;
   const onFiles = async fs => {
     file = fs[0]; if (!file) return;
+    u.run.disabled = true;
     try {
+      showLoading(u, file.name);
       setStatus(u.status, '読み込み中…');
       const doc = await readPdf(file); pageCount = doc.getPageCount();
-      u.list.textContent = `${file.name}（全${pageCount}ページ）`;
+      showLoaded(u, [{ file, pages: pageCount }]);
       const thumbs = $('.thumbs', sec); thumbs.innerHTML = '';
       const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
       for (let p = 1; p <= pageCount; p++) {
@@ -155,7 +215,7 @@ function buildPageOps(sec) {
       }
       await pdf.destroy();
       setStatus(u.status, 'ページを選んで操作を実行してください。'); u.run.disabled = false;
-    } catch (e) { setStatus(u.status, e.message, true); }
+    } catch (e) { showLoadError(u, e.message); setStatus(u.status, e.message, true); u.run.disabled = true; }
   };
   dropZone(u.drop, u.input, onFiles);
   u.run.addEventListener('click', async () => {
@@ -194,19 +254,39 @@ function buildPageOps(sec) {
 function buildMerge(sec) {
   const u = shell(sec, '保持されるもの: 各PDFのページ内容。失われる可能性があるもの: 注釈・フォーム・しおり等の構造情報。暗号化PDFは未対応です。');
   u.input.accept = 'application/pdf'; u.input.multiple = true;
-  let files = [];
+  let entries = []; // [{file, pages}]
+  const files = () => entries.map(e => e.file);
   const render = () => {
-    u.list.innerHTML = files.map((f, i) => `${i+1}. ${f.name} <button data-up="${i}">↑</button> <button data-dn="${i}">↓</button>`).join('<br>');
-    $$('button[data-up]', u.list).forEach(b => b.onclick = () => { const i = +b.dataset.up; if (i > 0) { [files[i-1], files[i]] = [files[i], files[i-1]]; render(); } });
-    $$('button[data-dn]', u.list).forEach(b => b.onclick = () => { const i = +b.dataset.dn; if (i < files.length-1) { [files[i+1], files[i]] = [files[i], files[i+1]]; render(); } });
-    u.run.disabled = files.length < 2;
+    showLoaded(u, entries);
+    u.list.innerHTML = '';
+    entries.forEach((e, i) => {
+      const row = document.createElement('div');
+      const label = document.createElement('span');
+      label.textContent = `${i+1}. ${e.file.name}（${formatSize(e.file.size)}・全${e.pages}ページ） `;
+      const up = document.createElement('button'); up.textContent = '↑'; up.dataset.up = i;
+      const dn = document.createElement('button'); dn.textContent = '↓'; dn.dataset.dn = i;
+      row.append(label, up, dn); u.list.appendChild(row);
+    });
+    $$('button[data-up]', u.list).forEach(b => b.onclick = () => { const i = +b.dataset.up; if (i > 0) { [entries[i-1], entries[i]] = [entries[i], entries[i-1]]; render(); } });
+    $$('button[data-dn]', u.list).forEach(b => b.onclick = () => { const i = +b.dataset.dn; if (i < entries.length-1) { [entries[i+1], entries[i]] = [entries[i], entries[i+1]]; render(); } });
+    u.run.disabled = entries.length < 2;
+    if (entries.length === 1) setStatus(u.status, 'あと1つ以上PDFを追加すると結合できます。');
   };
-  dropZone(u.drop, u.input, fs => { files = files.concat(fs); render(); });
+  dropZone(u.drop, u.input, async fs => {
+    for (const f of fs) {
+      try {
+        showLoading(u, f.name);
+        const pages = await getPdfPageCount(f);
+        entries.push({ file: f, pages });
+      } catch (e) { showLoadError(u, `${f.name}：${e.message}`); setStatus(u.status, e.message, true); }
+    }
+    if (entries.length) render();
+  });
   u.run.addEventListener('click', async () => {
     try {
       setStatus(u.status, '処理中…'); u.out.innerHTML = '';
       const out = await PDFDocument.create();
-      for (const f of files) {
+      for (const f of files()) {
         const src = await readPdf(f);
         (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
       }
@@ -221,7 +301,14 @@ function buildImg2Pdf(sec) {
   const u = shell(sec, '保持されるもの: 画像の見た目（ページサイズは画像に合わせます）。失われるもの: EXIF等のメタ情報。HEICはブラウザにより開けない場合があります。');
   u.input.accept = 'image/*'; u.input.multiple = true;
   let files = [];
-  dropZone(u.drop, u.input, fs => { files = files.concat(fs); u.list.textContent = files.map(f => f.name).join(' / '); u.run.disabled = !files.length; });
+  dropZone(u.drop, u.input, fs => {
+    const valid = fs.filter(f => f.type.startsWith('image/'));
+    const invalid = fs.filter(f => !f.type.startsWith('image/'));
+    if (invalid.length) showLoadError(u, `${invalid[0].name} は画像ファイルではありません。`);
+    files = files.concat(valid);
+    if (files.length) { showLoaded(u, files.map(file => ({ file }))); setStatus(u.status, `${files.length}件の画像が読み込めました。実行できます。`); }
+    u.run.disabled = !files.length;
+  });
   u.run.addEventListener('click', async () => {
     try {
       setStatus(u.status, '処理中…'); u.out.innerHTML = '';
@@ -249,7 +336,12 @@ function buildPdf2Img(sec) {
     <label>形式 <select id="fmt"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></label>
     <label>拡大率 <input id="scale" type="number" step="0.5" min="1" max="4" value="2" style="width:70px">倍</label></div>`;
   let file = null;
-  dropZone(u.drop, u.input, fs => { file = fs[0]; if (file) { u.list.textContent = file.name; u.run.disabled = false; } });
+  dropZone(u.drop, u.input, async fs => {
+    file = fs[0] || null; if (!file) return;
+    u.run.disabled = true;
+    try { showLoading(u, file.name); const pages = await getPdfPageCount(file); showLoaded(u, [{ file, pages }]); setStatus(u.status, 'ファイルが読み込めました。実行できます。'); u.run.disabled = false; }
+    catch (e) { showLoadError(u, e.message); setStatus(u.status, e.message, true); file = null; }
+  });
   u.run.addEventListener('click', async () => {
     try {
       setStatus(u.status, '処理中…'); u.out.innerHTML = '';
@@ -279,7 +371,12 @@ function buildPageNum(sec) {
   const u = shell(sec, '各ページの右下に「n / 総数」の形式で番号を描き足します。元のテキスト・画像は保持されます。');
   u.input.accept = 'application/pdf';
   let file = null;
-  dropZone(u.drop, u.input, fs => { file = fs[0]; if (file) { u.list.textContent = file.name; u.run.disabled = false; } });
+  dropZone(u.drop, u.input, async fs => {
+    file = fs[0] || null; if (!file) return;
+    u.run.disabled = true;
+    try { showLoading(u, file.name); const pages = await getPdfPageCount(file); showLoaded(u, [{ file, pages }]); setStatus(u.status, 'ファイルが読み込めました。実行できます。'); u.run.disabled = false; }
+    catch (e) { showLoadError(u, e.message); setStatus(u.status, e.message, true); file = null; }
+  });
   u.run.addEventListener('click', async () => {
     try {
       setStatus(u.status, '処理中…'); u.out.innerHTML = '';
@@ -302,7 +399,12 @@ function buildPdf2Text(sec) {
   const u = shell(sec, 'テキスト情報を持つPDFからのみ抽出できます。スキャン画像だけのPDFでは文字は取れません（OCRは対象外です）。');
   u.input.accept = 'application/pdf';
   let file = null;
-  dropZone(u.drop, u.input, fs => { file = fs[0]; if (file) { u.list.textContent = file.name; u.run.disabled = false; } });
+  dropZone(u.drop, u.input, async fs => {
+    file = fs[0] || null; if (!file) return;
+    u.run.disabled = true;
+    try { showLoading(u, file.name); const pages = await getPdfPageCount(file); showLoaded(u, [{ file, pages }]); setStatus(u.status, 'ファイルが読み込めました。実行できます。'); u.run.disabled = false; }
+    catch (e) { showLoadError(u, e.message); setStatus(u.status, e.message, true); file = null; }
+  });
   u.run.addEventListener('click', async () => {
     try {
       setStatus(u.status, '処理中…'); u.out.innerHTML = '';
