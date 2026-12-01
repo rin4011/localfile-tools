@@ -5,6 +5,8 @@ header h1 { font-size: 22px; margin: 8px 0; }
 .badge { font-size: 12px; background: var(--accent); color: #fff; border-radius: 4px; padding: 2px 8px; vertical-align: middle; }
 .lead { font-size: 16px; }
 .note { color: #c0392b; font-size: 13px; }
+#lang-switch button { padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: transparent; cursor: pointer; font-size: 13px; }
+#lang-switch button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 #tool-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 #tool-list button { padding: 8px 12px; border: 1px solid var(--border); border-radius: 999px; background: transparent; cursor: pointer; font-size: 14px; }
 #tool-list button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
