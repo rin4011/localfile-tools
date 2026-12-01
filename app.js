@@ -125,7 +125,7 @@ function dropZone(el, input, onFiles) {
 }
 
 const TOOLS = [
-  { id: 'image', title: '画像の圧縮・リサイズ・変換', build: buildImageTool },
+  { id: 'image', title: 'JPG/PNGのサイズ変換', build: buildImageTool },
   { id: 'pageops', title: 'PDFページ操作（抽出・削除・回転・分割）', build: buildPageOps },
   { id: 'merge', title: 'PDF結合', build: buildMerge },
   { id: 'img2pdf', title: '画像→PDF', build: buildImg2Pdf },
