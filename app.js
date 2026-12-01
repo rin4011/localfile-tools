@@ -128,7 +128,7 @@ const TOOLS = [
   { id: 'image', title: 'JPG/PNGのサイズ変換', build: buildImageTool },
   { id: 'pageops', title: 'PDFページの抽出/削除/回転/分割', build: buildPageOps },
   { id: 'merge', title: 'PDF結合', build: buildMerge },
-  { id: 'img2pdf', title: '画像→PDF', build: buildImg2Pdf },
+  { id: 'img2pdf', title: 'JPG/PNG→PDF', build: buildImg2Pdf },
   { id: 'pdf2img', title: 'PDF→画像（JPG/PNG）', build: buildPdf2Img },
   { id: 'pagenum', title: 'PDFにページ番号を追加', build: buildPageNum },
   { id: 'pdf2text', title: 'PDF→テキスト抽出', build: buildPdf2Text },
